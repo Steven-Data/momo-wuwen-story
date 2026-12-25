@@ -12,7 +12,19 @@
   header .kicker { font-size: 13px; letter-spacing: 4px; color: #d8a7a0; }
   header h1 { font-size: 26px; font-weight: 700; margin-top: 6px; }
   header .sub { font-size: 13px; color: #b8ab9f; margin-top: 6px; }
-  .player-box { background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .player-box { position: relative; background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .end-actions { position: absolute; left: 0; right: 0; bottom: 18px; display: none; justify-content: center; gap: 12px; z-index: 3; }
+  .end-actions.show { display: flex; }
+  .end-actions button { padding: 12px 20px; font-size: 15px; font-weight: 600; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(20,16,24,.72); color: #f3ede8; cursor: pointer; backdrop-filter: blur(4px); }
+  .end-actions button.primary { background: #d8a7a0; border-color: #d8a7a0; color: #241a20; }
+  .nav-row { display: flex; gap: 10px; margin-top: 12px; }
+  .nav-btn { flex: 1; padding: 13px 0; font-size: 15px; font-weight: 600; text-align: center; color: #f3ede8; background: #221d28; border: 1px solid #332b3d; border-radius: 12px; cursor: pointer; }
+  .nav-btn:disabled { opacity: .35; cursor: default; }
+  .ep .bar { height: 4px; background: #3a3244; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .ep .bar i { display: block; height: 100%; background: #d8a7a0; }
+  .ep .done { font-size: 11px; color: #a8d8a0; margin-left: 6px; }
+  .resume { display: none; width: 100%; margin: 14px 0 0; padding: 13px; font-size: 15px; font-weight: 600; color: #241a20; background: #eec9c3; border: none; border-radius: 12px; cursor: pointer; }
+  .resume.show { display: block; }
   video { width: 100%; aspect-ratio: 16/9; display: block; background: #000; transition: opacity .7s ease; }
   .now { padding: 12px 4px 4px; font-size: 15px; }
   .now b { color: #eec9c3; }
@@ -37,7 +49,16 @@
 
   <div class="player-box">
     <video id="player" playsinline preload="metadata" poster="cover.jpg"></video>
+    <div class="end-actions" id="endActions">
+      <button type="button" id="replayBtn">↻ 重播本集</button>
+      <button type="button" id="nextBtn2" class="primary">下一集 →</button>
+    </div>
   </div>
+  <div class="nav-row">
+    <button type="button" class="nav-btn" id="prevBtn">⏮ 上一集</button>
+    <button type="button" class="nav-btn" id="nextBtn">下一集 ⏭</button>
+  </div>
+  <button type="button" class="resume" id="resumeBtn"></button>
   <div class="now">正在播放：<b id="nowTitle">尚未選擇集數</b></div>
   <button id="autoBtn" class="auto-btn" type="button">自動播放下一集：關</button>
 
@@ -55,30 +76,99 @@ const EPISODES = [
   { file: "ep03.mp4", title: "第三集 · 湖邊四十分鐘", duration: "1:16", poster: "poster03.jpg" },
 ];
 
+// 播放進度記憶（存在觀眾自己的裝置上）
+const store = JSON.parse(localStorage.getItem('momo-progress') || '{}');
+function saveProgress() { localStorage.setItem('momo-progress', JSON.stringify(store)); }
+function fmt(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+
 const player = document.getElementById('player');
 const list = document.getElementById('list');
 const nowTitle = document.getElementById('nowTitle');
 const countEl = document.getElementById('count'); if (countEl) countEl.textContent = EPISODES.length;
 let current = -1;
 
-EPISODES.forEach((ep, i) => {
-  const btn = document.createElement('button');
-  btn.className = 'ep';
-  btn.innerHTML = `<img src="${ep.poster}" alt=""><span><span class="t">${ep.title}</span><span class="d" style="display:block">${ep.duration}</span></span>`;
-  btn.addEventListener('click', () => play(i, true));
-  list.appendChild(btn);
-});
+function renderList() {
+  list.innerHTML = '';
+  EPISODES.forEach((ep, i) => {
+    const st = store[ep.file] || {};
+    const pct = st.dur ? Math.min(100, Math.round(100 * (st.t || 0) / st.dur)) : 0;
+    const btn = document.createElement('button');
+    btn.className = 'ep' + (i === current ? ' active' : '');
+    btn.innerHTML = `<img src="${ep.poster}" alt=""><span style="flex:1"><span class="t">${ep.title}${st.done ? '<span class="done">✓ 已看完</span>' : ''}</span><span class="d" style="display:block">${ep.duration}${st.t && !st.done ? ' · 看到 ' + fmt(st.t) : ''}</span>${pct && !st.done ? `<span class="bar"><i style="width:${pct}%"></i></span>` : ''}</span>`;
+    btn.addEventListener('click', () => play(i, true));
+    list.appendChild(btn);
+  });
+}
+
+const endActions = document.getElementById('endActions');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const nextBtn2 = document.getElementById('nextBtn2');
+const resumeBtn = document.getElementById('resumeBtn');
+let lastEnded = -1;
+let resumeTarget = -1;
+
+function renderNav() {
+  prevBtn.disabled = current <= 0;
+  nextBtn.disabled = current < 0 || current >= EPISODES.length - 1;
+}
+prevBtn.addEventListener('click', () => { if (current > 0) play(current - 1, true); });
+nextBtn.addEventListener('click', () => { if (current >= 0 && current < EPISODES.length - 1) play(current + 1, true); });
+document.getElementById('replayBtn').addEventListener('click', ev => { ev.stopPropagation(); if (lastEnded >= 0) play(lastEnded, true); });
+nextBtn2.addEventListener('click', ev => { ev.stopPropagation(); if (lastEnded >= 0 && lastEnded < EPISODES.length - 1) play(lastEnded + 1, true); });
+
+function renderResume() {
+  resumeTarget = -1;
+  for (let i = EPISODES.length - 1; i >= 0; i--) {
+    const st = store[EPISODES[i].file];
+    if (st && st.t > 3 && !st.done) { resumeTarget = i; break; }
+  }
+  if (resumeTarget >= 0) {
+    resumeBtn.textContent = '▶ 繼續看：' + EPISODES[resumeTarget].title + '（看到 ' + fmt(store[EPISODES[resumeTarget].file].t) + '）';
+    resumeBtn.classList.add('show');
+  } else {
+    resumeBtn.classList.remove('show');
+  }
+}
+resumeBtn.addEventListener('click', () => { if (resumeTarget >= 0) play(resumeTarget, true); });
 
 function play(i, autoplay) {
   current = i;
+  lastEnded = -1;
+  endActions.classList.remove('show');
   player.controls = true;
   const ep = EPISODES[i];
+  const st = store[ep.file] || {};
   player.src = ep.file;
   player.poster = ep.poster;
   nowTitle.textContent = ep.title;
-  document.querySelectorAll('.ep').forEach((el, j) => el.classList.toggle('active', j === i));
+  renderList();
+  renderNav();
+  renderResume();
+  if (st.t > 3 && !st.done) {
+    player.addEventListener('loadedmetadata', function seek() {
+      player.removeEventListener('loadedmetadata', seek);
+      try { player.currentTime = st.t; } catch (e) {}
+    });
+  }
   if (autoplay) player.play().catch(() => {});
 }
+
+let saveTick = 0;
+player.addEventListener('timeupdate', () => {
+  if (current < 0 || !player.duration) return;
+  if (++saveTick % 8) return;
+  const ep = EPISODES[current];
+  store[ep.file] = { t: player.currentTime, dur: player.duration, done: store[ep.file] && store[ep.file].done };
+  saveProgress();
+});
+player.addEventListener('pause', () => {
+  if (current < 0 || !player.duration) return;
+  const ep = EPISODES[current];
+  store[ep.file] = { t: player.currentTime, dur: player.duration, done: store[ep.file] && store[ep.file].done };
+  saveProgress();
+  renderList();
+});
 
 // 自動播放下一集開關（記住使用者選擇）
 const autoBtn = document.getElementById('autoBtn');
@@ -95,15 +185,26 @@ autoBtn.addEventListener('click', () => {
 renderAutoBtn();
 
 function backToCover() {
+  const endedIdx = current;
+  if (endedIdx >= 0) {
+    const ep = EPISODES[endedIdx];
+    store[ep.file] = { t: 0, dur: store[ep.file] ? store[ep.file].dur : 0, done: true };
+    saveProgress();
+  }
   player.style.opacity = '0';
   setTimeout(() => {
+    lastEnded = endedIdx;
     current = -1;
     player.removeAttribute('src');
     player.load();
     player.poster = 'cover.jpg';
     player.controls = false;
     nowTitle.textContent = '尚未選擇集數';
-    document.querySelectorAll('.ep').forEach(el => el.classList.remove('active'));
+    endActions.classList.add('show');
+    nextBtn2.style.display = (endedIdx >= 0 && endedIdx < EPISODES.length - 1) ? '' : 'none';
+    renderList();
+    renderNav();
+    renderResume();
     player.style.opacity = '1';
   }, 700);
 }
@@ -119,7 +220,10 @@ player.addEventListener('ended', () => {
 });
 
 // 初始畫面：固定封面（兩人合照），點選集數後才載入影片
-player.addEventListener('click', () => { if (current === -1) play(0, true); });
+player.addEventListener('click', () => { if (current === -1 && lastEnded < 0) play(0, true); });
+renderList();
+renderNav();
+renderResume();
 </script>
 </body>
 </html>
