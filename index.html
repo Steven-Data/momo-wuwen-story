@@ -34,9 +34,9 @@
   </header>
 
   <div class="player-box">
-    <video id="player" controls playsinline preload="metadata"></video>
+    <video id="player" playsinline preload="metadata" poster="cover.jpg"></video>
   </div>
-  <div class="now">正在播放：<b id="nowTitle"></b></div>
+  <div class="now">正在播放：<b id="nowTitle">尚未選擇集數</b></div>
 
   <div class="list-title">劇集清單</div>
   <div id="list"></div>
@@ -68,6 +68,7 @@ EPISODES.forEach((ep, i) => {
 
 function play(i, autoplay) {
   current = i;
+  player.controls = true;
   const ep = EPISODES[i];
   player.src = ep.file;
   player.poster = ep.poster;
@@ -81,7 +82,8 @@ player.addEventListener('ended', () => {
   if (current + 1 < EPISODES.length) play(current + 1, true);
 });
 
-play(0, false);
+// 初始畫面：固定封面（兩人合照），點選集數後才載入影片
+player.addEventListener('click', () => { if (current === -1) play(0, true); });
 </script>
 </body>
 </html>
