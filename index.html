@@ -17,6 +17,8 @@
   .now { padding: 12px 4px 4px; font-size: 15px; }
   .now b { color: #eec9c3; }
   .list-title { margin: 22px 4px 10px; font-size: 15px; color: #b8ab9f; }
+  .auto-btn { margin: 10px 4px 0; padding: 8px 14px; font-size: 13px; color: #eec9c3; background: #221d28; border: 1px solid #332b3d; border-radius: 999px; cursor: pointer; }
+  .auto-btn.on { border-color: #d8a7a0; background: #2b2129; color: #f3ede8; }
   .ep { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #221d28; border: 1px solid #332b3d; border-radius: 12px; padding: 10px; margin-bottom: 10px; cursor: pointer; color: inherit; }
   .ep img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; flex: none; }
   .ep .t { font-size: 16px; font-weight: 600; }
@@ -37,6 +39,7 @@
     <video id="player" playsinline preload="metadata" poster="cover.jpg"></video>
   </div>
   <div class="now">正在播放：<b id="nowTitle">尚未選擇集數</b></div>
+  <button id="autoBtn" class="auto-btn" type="button">自動播放下一集：關</button>
 
   <div class="list-title">劇集清單</div>
   <div id="list"></div>
@@ -77,8 +80,21 @@ function play(i, autoplay) {
   if (autoplay) player.play().catch(() => {});
 }
 
-// 一集播完：淡出影片，再淡入回固定封面
-player.addEventListener('ended', () => {
+// 自動播放下一集開關（記住使用者選擇）
+const autoBtn = document.getElementById('autoBtn');
+let autoplayNext = localStorage.getItem('momo-autoplay') === '1';
+function renderAutoBtn() {
+  autoBtn.textContent = '自動播放下一集：' + (autoplayNext ? '開' : '關');
+  autoBtn.classList.toggle('on', autoplayNext);
+}
+autoBtn.addEventListener('click', () => {
+  autoplayNext = !autoplayNext;
+  localStorage.setItem('momo-autoplay', autoplayNext ? '1' : '0');
+  renderAutoBtn();
+});
+renderAutoBtn();
+
+function backToCover() {
   player.style.opacity = '0';
   setTimeout(() => {
     current = -1;
@@ -90,6 +106,16 @@ player.addEventListener('ended', () => {
     document.querySelectorAll('.ep').forEach(el => el.classList.remove('active'));
     player.style.opacity = '1';
   }, 700);
+}
+
+// 一集播完：開了自動播放且有下一集就接著播，否則淡出再淡入回固定封面
+player.addEventListener('ended', () => {
+  if (autoplayNext && current + 1 < EPISODES.length) {
+    player.style.opacity = '0';
+    setTimeout(() => { play(current + 1, true); player.style.opacity = '1'; }, 700);
+  } else {
+    backToCover();
+  }
 });
 
 // 初始畫面：固定封面（兩人合照），點選集數後才載入影片
