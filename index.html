@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>末末無聞｜住在心裡的人</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; background: #17141a; color: #f3ede8; min-height: 100vh; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 14px 40px; }
+  header { text-align: center; padding: 18px 0 14px; }
+  header .kicker { font-size: 13px; letter-spacing: 4px; color: #d8a7a0; }
+  header h1 { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  header .sub { font-size: 13px; color: #b8ab9f; margin-top: 6px; }
+  .player-box { background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  video { width: 100%; aspect-ratio: 16/9; display: block; background: #000; }
+  .now { padding: 12px 4px 4px; font-size: 15px; }
+  .now b { color: #eec9c3; }
+  .list-title { margin: 22px 4px 10px; font-size: 15px; color: #b8ab9f; }
+  .ep { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #221d28; border: 1px solid #332b3d; border-radius: 12px; padding: 10px; margin-bottom: 10px; cursor: pointer; color: inherit; }
+  .ep img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; flex: none; }
+  .ep .t { font-size: 16px; font-weight: 600; }
+  .ep .d { font-size: 12px; color: #b8ab9f; margin-top: 3px; }
+  .ep.active { border-color: #d8a7a0; background: #2b2129; }
+  .ep.active .t { color: #eec9c3; }
+  footer { text-align: center; font-size: 12px; color: #7d7268; margin-top: 24px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">真 實 故 事</div>
+    <h1>末末無聞</h1>
+    <div class="sub">住在心裡的人</div>
+  </header>
+
+  <div class="player-box">
+    <video id="player" controls playsinline preload="metadata"></video>
+  </div>
+  <div class="now">正在播放：<b id="nowTitle"></b></div>
+
+  <div class="list-title">劇集清單</div>
+  <div id="list"></div>
+
+  <footer>末末無聞 · 住在心裡的人<br>新集數會陸續加入這個播放器</footer>
+</div>
+
+<script>
+// 之後加新集：照格式在下面多加一行即可（檔案名、標題、長度、封面圖）
+const EPISODES = [
+  { file: "ep01.mp4", title: "第一集", duration: "1:22", poster: "poster01.jpg" },
+];
+
+const player = document.getElementById('player');
+const list = document.getElementById('list');
+const nowTitle = document.getElementById('nowTitle');
+const countEl = document.getElementById('count'); if (countEl) countEl.textContent = EPISODES.length;
+let current = -1;
+
+EPISODES.forEach((ep, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'ep';
+  btn.innerHTML = `<img src="${ep.poster}" alt=""><span><span class="t">${ep.title}</span><span class="d" style="display:block">末末無聞的真實故事 · ${ep.duration}</span></span>`;
+  btn.addEventListener('click', () => play(i, true));
+  list.appendChild(btn);
+});
+
+function play(i, autoplay) {
+  current = i;
+  const ep = EPISODES[i];
+  player.src = ep.file;
+  player.poster = ep.poster;
+  nowTitle.textContent = ep.title;
+  document.querySelectorAll('.ep').forEach((el, j) => el.classList.toggle('active', j === i));
+  if (autoplay) player.play().catch(() => {});
+}
+
+// 一集播完，自動接下一集（有下一集時）
+player.addEventListener('ended', () => {
+  if (current + 1 < EPISODES.length) play(current + 1, true);
+});
+
+play(0, false);
+</script>
+</body>
+</html>
