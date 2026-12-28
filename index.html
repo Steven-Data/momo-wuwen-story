@@ -143,8 +143,7 @@ function exitFakeFs() {
 }
 function tryNativeOrFake() {
   if (typeof player.webkitEnterFullscreen === 'function') {
-    try { player.webkitEnterFullscreen(); } catch (e) { enterFakeFs(); return; }
-    setTimeout(() => { if (!player.webkitDisplayingFullscreen && !document.fullscreenElement) enterFakeFs(); }, 600);
+    try { player.webkitEnterFullscreen(); } catch (e) { enterFakeFs(); }
   } else {
     enterFakeFs();
   }
@@ -152,10 +151,17 @@ function tryNativeOrFake() {
 fsBtn.addEventListener('click', () => {
   if (playerBox.classList.contains('fake-fs')) { exitFakeFs(); return; }
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  // 保底計時器：700ms 內沒真的進全螢幕（App 內建瀏覽器常讓原生全螢幕無聲失效），就強制切旋轉全螢幕
+  setTimeout(() => {
+    if (!document.fullscreenElement && !player.webkitDisplayingFullscreen && !playerBox.classList.contains('fake-fs')) enterFakeFs();
+  }, 700);
   if (playerBox.requestFullscreen) {
-    playerBox.requestFullscreen().then(() => {
-      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-    }).catch(() => tryNativeOrFake());
+    try {
+      const p = playerBox.requestFullscreen();
+      if (p && p.then) p.then(() => {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }).catch(() => tryNativeOrFake());
+    } catch (e) { tryNativeOrFake(); }
   } else {
     tryNativeOrFake();
   }
