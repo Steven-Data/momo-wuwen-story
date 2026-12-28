@@ -20,6 +20,10 @@
   .nav-row { display: flex; gap: 10px; margin-top: 12px; }
   .player-box:fullscreen { border-radius: 0; background: #000; }
   .player-box:fullscreen video { width: 100%; height: 100%; aspect-ratio: auto; }
+  .player-box.fake-fs { position: fixed; top: 50%; left: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); z-index: 9999; border-radius: 0; }
+  .player-box.fake-fs video { width: 100%; height: 100%; aspect-ratio: auto; }
+  .fake-exit { display: none; }
+  .player-box.fake-fs .fake-exit { display: block; position: absolute; top: 12px; right: 12px; z-index: 6; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); background: rgba(20,16,24,.72); color: #f3ede8; font-size: 17px; cursor: pointer; }
   .nav-btn { flex: 1; padding: 13px 0; font-size: 15px; font-weight: 600; text-align: center; color: #f3ede8; background: #221d28; border: 1px solid #332b3d; border-radius: 12px; cursor: pointer; }
   .nav-btn:disabled { opacity: .35; cursor: default; }
   .ep .bar { height: 4px; background: #3a3244; border-radius: 2px; margin-top: 6px; overflow: hidden; }
@@ -51,6 +55,7 @@
 
   <div class="player-box">
     <video id="player" playsinline preload="metadata" poster="cover.jpg"></video>
+    <button type="button" id="fakeExit" class="fake-exit" aria-label="離開全螢幕">✕</button>
     <div class="end-actions" id="endActions">
       <button type="button" id="replayBtn">↻ 重播本集</button>
       <button type="button" id="nextBtn2" class="primary">下一集 →</button>
@@ -124,21 +129,38 @@ function renderNav() {
 }
 prevBtn.addEventListener('click', () => { if (current > 0) play(current - 1, true); });
 
-// 全螢幕（支援翻轉螢幕）：Android/桌面用容器全螢幕並嘗試鎖定橫向；iPhone 用影片原生全螢幕（可隨手機翻轉）
+// 全螢幕（支援翻轉螢幕）：依序嘗試 容器全螢幕 → iPhone 原生全螢幕 → CSS 旋轉全螢幕（App 內建瀏覽器也能用）
 const fsBtn = document.getElementById('fsBtn');
+const playerBox = document.querySelector('.player-box');
+function enterFakeFs() {
+  playerBox.classList.add('fake-fs');
+  document.body.style.overflow = 'hidden';
+  if (player.paused && current >= 0) player.play().catch(() => {});
+}
+function exitFakeFs() {
+  playerBox.classList.remove('fake-fs');
+  document.body.style.overflow = '';
+}
+function tryNativeOrFake() {
+  if (typeof player.webkitEnterFullscreen === 'function') {
+    try { player.webkitEnterFullscreen(); } catch (e) { enterFakeFs(); return; }
+    setTimeout(() => { if (!player.webkitDisplayingFullscreen && !document.fullscreenElement) enterFakeFs(); }, 600);
+  } else {
+    enterFakeFs();
+  }
+}
 fsBtn.addEventListener('click', () => {
-  const box = document.querySelector('.player-box');
-  try {
-    if (document.fullscreenElement) { document.exitFullscreen(); return; }
-    if (box.requestFullscreen) {
-      box.requestFullscreen().then(() => {
-        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-      }).catch(() => { if (player.webkitEnterFullscreen) player.webkitEnterFullscreen(); });
-    } else if (player.webkitEnterFullscreen) {
-      player.webkitEnterFullscreen();
-    }
-  } catch (e) { if (player.webkitEnterFullscreen) player.webkitEnterFullscreen(); }
+  if (playerBox.classList.contains('fake-fs')) { exitFakeFs(); return; }
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (playerBox.requestFullscreen) {
+    playerBox.requestFullscreen().then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }).catch(() => tryNativeOrFake());
+  } else {
+    tryNativeOrFake();
+  }
 });
+document.getElementById('fakeExit').addEventListener('click', ev => { ev.stopPropagation(); exitFakeFs(); });
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) {} }
 });
